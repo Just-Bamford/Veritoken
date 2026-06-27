@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { useWallet } from "../lib/wallet";
 import { CONTRACT_IDS, fetchContractEvents } from "../lib/stellar";
+import { useAmountValidation } from "../lib/validation";
 import { PageHeader, Card, Field, Icon } from "../components/ui";
 import WalletGuard from "../components/WalletGuard";
 import { useToast } from "../lib/toast";
 import type { ContractEvent } from "../types";
 
 export default function InvoicePage() {
-  const { } = useWallet();
+  const {} = useWallet();
   const { addToast } = useToast();
   const [form, setForm] = useState({
     invoice_id: "",
@@ -21,6 +22,10 @@ export default function InvoicePage() {
   });
   const [events, setEvents] = useState<ContractEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+
+  // Amount validations
+  const faceValueValidation = useAmountValidation(form.face_value_usd);
+  const discountRateValidation = useAmountValidation(form.discount_rate_bps);
 
   useEffect(() => {
     if (!CONTRACT_IDS.invoiceToken) return;
@@ -37,13 +42,41 @@ export default function InvoicePage() {
 
   const handleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!faceValueValidation.isValid) {
+      addToast(faceValueValidation.error || "Invalid face value", "error");
+      return;
+    }
+    if (form.discount_rate_bps && !discountRateValidation.isValid) {
+      addToast(
+        discountRateValidation.error || "Invalid discount rate",
+        "error",
+      );
+      return;
+    }
     try {
       addToast(`Invoice ${form.invoice_id} tokenized successfully.`, "success");
-      setForm({ invoice_id: "", issuer: "", debtor: "", face_value_usd: "", discount_rate_bps: "0", due_date: "", currency: "USD", ipfs_doc_hash: "" });
+      setForm({
+        invoice_id: "",
+        issuer: "",
+        debtor: "",
+        face_value_usd: "",
+        discount_rate_bps: "0",
+        due_date: "",
+        currency: "USD",
+        ipfs_doc_hash: "",
+      });
     } catch (err) {
-      addToast(err instanceof Error ? err.message : "Failed to tokenize invoice.", "error");
+      addToast(
+        err instanceof Error ? err.message : "Failed to tokenize invoice.",
+        "error",
+      );
     }
   };
+
+  const hasFaceValueError =
+    form.face_value_usd.length > 0 && !faceValueValidation.isValid;
+  const hasDiscountRateError =
+    form.discount_rate_bps.length > 0 && !discountRateValidation.isValid;
 
   return (
     <div className="form-narrow">
@@ -56,15 +89,71 @@ export default function InvoicePage() {
       <WalletGuard>
         <Card>
           <form onSubmit={handleIssue}>
-            <Field label="Invoice ID" name="invoice_id" value={form.invoice_id} onChange={handleChange} required />
-            <Field label="Issuer (company name)" name="issuer" value={form.issuer} onChange={handleChange} required />
-            <Field label="Debtor (buyer name)" name="debtor" value={form.debtor} onChange={handleChange} required />
-            <Field label="Face Value (USD)" name="face_value_usd" type="number" value={form.face_value_usd} onChange={handleChange} required />
-            <Field label="Discount Rate (bps)" name="discount_rate_bps" type="number" value={form.discount_rate_bps} onChange={handleChange} />
-            <Field label="Due Date" name="due_date" type="date" value={form.due_date} onChange={handleChange} required />
-            <Field label="Currency" name="currency" value={form.currency} onChange={handleChange} />
-            <Field label="IPFS Document Hash" name="ipfs_doc_hash" value={form.ipfs_doc_hash} onChange={handleChange} placeholder="bafyrei…" />
-            <button type="submit" className="btn-block" style={{ marginTop: "0.75rem" }}>
+            <Field
+              label="Invoice ID"
+              name="invoice_id"
+              value={form.invoice_id}
+              onChange={handleChange}
+              required
+            />
+            <Field
+              label="Issuer (company name)"
+              name="issuer"
+              value={form.issuer}
+              onChange={handleChange}
+              required
+            />
+            <Field
+              label="Debtor (buyer name)"
+              name="debtor"
+              value={form.debtor}
+              onChange={handleChange}
+              required
+            />
+            <Field
+              label="Face Value (USD)"
+              name="face_value_usd"
+              type="number"
+              value={form.face_value_usd}
+              onChange={handleChange}
+              required
+              error={faceValueValidation.error}
+            />
+            <Field
+              label="Discount Rate (bps)"
+              name="discount_rate_bps"
+              type="number"
+              value={form.discount_rate_bps}
+              onChange={handleChange}
+              error={discountRateValidation.error}
+            />
+            <Field
+              label="Due Date"
+              name="due_date"
+              type="date"
+              value={form.due_date}
+              onChange={handleChange}
+              required
+            />
+            <Field
+              label="Currency"
+              name="currency"
+              value={form.currency}
+              onChange={handleChange}
+            />
+            <Field
+              label="IPFS Document Hash"
+              name="ipfs_doc_hash"
+              value={form.ipfs_doc_hash}
+              onChange={handleChange}
+              placeholder="bafyrei…"
+            />
+            <button
+              type="submit"
+              className="btn-block"
+              style={{ marginTop: "0.75rem" }}
+              disabled={hasFaceValueError || hasDiscountRateError}
+            >
               Tokenize Invoice
             </button>
           </form>
@@ -76,18 +165,42 @@ export default function InvoicePage() {
   );
 }
 
-function RecentTransactions({ events, loading }: { events: ContractEvent[]; loading: boolean }) {
+function RecentTransactions({
+  events,
+  loading,
+}: {
+  events: ContractEvent[];
+  loading: boolean;
+}) {
   return (
     <Card title="Recent Transactions" style={{ marginTop: "1.25rem" }}>
       {loading ? (
-        <p className="muted" style={{ fontSize: "0.875rem" }}>Loading…</p>
+        <p className="muted" style={{ fontSize: "0.875rem" }}>
+          Loading…
+        </p>
       ) : events.length === 0 ? (
-        <p className="muted" style={{ fontSize: "0.875rem" }}>No recent events found.</p>
+        <p className="muted" style={{ fontSize: "0.875rem" }}>
+          No recent events found.
+        </p>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            fontSize: "0.82rem",
+          }}
+        >
           <thead>
-            <tr style={{ borderBottom: "1px solid var(--border)", textAlign: "left" }}>
-              <th style={th}>Type</th><th style={th}>Amount</th><th style={th}>Counterparty</th><th style={th}>Time</th>
+            <tr
+              style={{
+                borderBottom: "1px solid var(--border)",
+                textAlign: "left",
+              }}
+            >
+              <th style={th}>Type</th>
+              <th style={th}>Amount</th>
+              <th style={th}>Counterparty</th>
+              <th style={th}>Time</th>
             </tr>
           </thead>
           <tbody>
@@ -95,7 +208,18 @@ function RecentTransactions({ events, loading }: { events: ContractEvent[]; load
               <tr key={i} style={{ borderBottom: "1px solid var(--border)" }}>
                 <td style={td}>{ev.type}</td>
                 <td style={td}>{ev.amount}</td>
-                <td style={{ ...td, fontFamily: "monospace", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.counterparty}</td>
+                <td
+                  style={{
+                    ...td,
+                    fontFamily: "monospace",
+                    maxWidth: 140,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {ev.counterparty}
+                </td>
                 <td style={td}>{ev.timestamp}</td>
               </tr>
             ))}
@@ -106,5 +230,9 @@ function RecentTransactions({ events, loading }: { events: ContractEvent[]; load
   );
 }
 
-const th: React.CSSProperties = { padding: "0.4rem 0.5rem", fontWeight: 600, color: "var(--muted)" };
+const th: React.CSSProperties = {
+  padding: "0.4rem 0.5rem",
+  fontWeight: 600,
+  color: "var(--muted)",
+};
 const td: React.CSSProperties = { padding: "0.4rem 0.5rem" };
